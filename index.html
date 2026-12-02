@@ -259,10 +259,18 @@ function todoGroups() {
   return g;
 }
 
+function marginTxt() {
+  if (!money('cm') || !money('sp')) return '';
+  if (st.cmCur !== st.spCur) return '币种不同，无法计算';
+  const c = st.cmAmt * st.cmMon, p = st.spAmt * st.spMon;
+  return ((c - p) / c * 100).toFixed(2) + '%';
+}
 function gap() {
-  if (!money('cm') || !money('sp') || st.cmCur !== st.spCur) return '';
+  if (!money('cm') || !money('sp')) return '';
+  const m = marginTxt();
+  if (st.cmCur !== st.spCur) return `<dt>毛利率</dt><dd>${esc(m)}</dd>`;
   const d = st.cmAmt * st.cmMon - st.spAmt * st.spMon;
-  return `<dt>前后向差额</dt><dd>${esc(num(d) + ' ' + st.cmCur)}</dd>`;
+  return `<dt>前后向差额</dt><dd>${esc(num(d) + ' ' + st.cmCur)}</dd><dt>毛利率</dt><dd style="color:${d < 0 ? '#d0302f' : 'var(--ac)'}">${esc(m)}</dd>`;
 }
 function renderSlip() {
   const n = doneCount();
@@ -315,6 +323,7 @@ function outRows() {
     ['与原厂官网价格折扣', discTxt(), ''],
     ['客户月消费额度', money('cm'), ''],
     ['供应商支付额度', money('sp'), ''],
+    ['毛利率', marginTxt(), '按合计计算：(客户 − 供应商) ÷ 客户'],
     ['付费方式', st.pay, ''],
     ['是否 AB 协同', st.ab, st.ab === '是' ? '需与 A 端、北分协同，并在 CRM 创建商机' : '']
   ];
@@ -347,6 +356,7 @@ function summary() {
     '与原厂官网价格折扣：' + (st.disc && discOk(st.disc) ? st.disc + '%' : '未填写'),
     '客户月消费额度：' + (money('cm') || '未填写'),
     '供应商支付额度：' + (money('sp') || '未填写'),
+    '毛利率：' + (marginTxt() || '未计算'),
     '付费方式：' + (st.pay || '未选择'),
     'AB 协同：' + (st.ab || '未选择')
   ];
@@ -405,7 +415,8 @@ function renderMapProgress() {
     el.classList.toggle('active', !isDone(i) && i === open);
     const lock = i > open;
     el.classList.toggle('locked', lock);
-    el.querySelectorAll('button,input,select').forEach(b => { if (b.id !== 'disc' && b.id !== 'd5next') b.disabled = lock; });
+    el.querySelectorAll('button,input,select').forEach(b => { b.disabled = lock; });
+    el.setAttribute('aria-disabled', lock);
   });
 }
 render();
