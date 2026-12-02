@@ -53,6 +53,10 @@ main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:32px;
 .inp input{font:inherit;font-size:16px;border:0;background:none;color:var(--ink);width:7em;outline:none}
 .inp span{color:var(--mut)}
 .name{margin-top:10px}
+.sel{font:inherit;font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:0 10px}
+.inp em{font-style:normal;color:var(--mut);margin-right:8px;white-space:nowrap}
+.tot{margin:10px 0 0;font-size:15px}
+.tot b{font-weight:500;color:var(--ac)}
 .name .inp{width:100%}
 .name .inp input{width:100%}
 .out{border:2px solid var(--ac);border-radius:12px;padding:20px;margin:0 0 32px;background:var(--bg)}
@@ -126,9 +130,9 @@ aside{position:sticky;top:64px;align-self:start}
 <body>
 <div class="wrap"><header>
 <h1>Token 下单小帮手</h1>
-<p>销售或销售助理按顺序完成 6 个选择，右侧会生成本单的工单和待办清单，可以一键复制发到群里。页面最下方是完整的下单流程和对接人。</p>
+<p>销售或销售助理按顺序完成 9 步选择，右侧会生成本单的工单和待办清单，可以一键复制发到群里。页面最下方是完整的下单流程和对接人。</p>
 </header></div>
-<div class="prog"><div class="wrap"><div class="bar"><i id="barFill"></i></div><b id="progTxt">0 / 6 步</b><button class="btn" id="reset" type="button">重新开始</button></div></div>
+<div class="prog"><div class="wrap"><div class="bar"><i id="barFill"></i></div><b id="progTxt">0 / 9 步</b><button class="btn" id="reset" type="button">重新开始</button></div></div>
 
 <div class="wrap"><main>
 <div id="steps"></div>
@@ -161,6 +165,9 @@ const STEPS = [
   {k: 'ct', t: 'CT 签约主体', sub: '三选一', opts: ENT},
   {k: 'sup', t: '供应商签约主体', sub: '三选一', opts: ENT},
   {k: 'disc', t: '与原厂官网价格折扣', sub: '选填', pct: true},
+  {k: 'cm', t: '客户月消费额度', sub: '必填', money: true},
+  {k: 'sp', t: '供应商支付额度', sub: '必填', money: true},
+  {k: 'pay', t: '付费方式', sub: '二选一', opts: ['保底', 'PAYG']},
   {k: 'ab', t: '是否为 AB 协同', sub: '二选一', opts: ['是', '否']}
 ];
 const SVC_HINT = {
@@ -181,9 +188,15 @@ const TEAMS = [
   {n: '亚太 Token 小组', p: ['组长：王辰光', '副组长：张擘超', '专家：Camino']},
   {n: '总部 Token 产品团队', p: ['负责人：Nemo 总', '支撑专家：Dylan、陈思仁、Daniel 梁']}
 ];
+const N = STEPS.length;
+const CUR = ['USD', 'HKD', 'SGD', 'THB', 'CNY'];
+const amtOk = v => /^\d+(\.\d+)?$/.test(v) && +v > 0;
+const monOk = v => /^\d+$/.test(v) && +v >= 1;
+const num = v => Number(v).toLocaleString('en-US', {maximumFractionDigits: 2});
+const money = k => amtOk(st[k + 'Amt']) && monOk(st[k + 'Mon']) ? `${num(st[k + 'Amt'])} ${st[k + 'Cur']}/月 × ${st[k + 'Mon']} 个月，合计 ${num(st[k + 'Amt'] * st[k + 'Mon'])} ${st[k + 'Cur']}` : '';
 const ENTK = {cust: '客户', ct: 'CT', sup: '供应商'};
 const KEY = 'token-order-helper-v1';
-const blank = () => ({svc: '', cust: '', ct: '', sup: '', disc: '', d5: false, ab: '', vendor: '', custName: '', ctName: '', supName: '', checks: {}, gen: false});
+const blank = () => ({svc: '', cust: '', ct: '', sup: '', disc: '', d5: false, ab: '', vendor: '', custName: '', ctName: '', supName: '', cmAmt: '', cmCur: 'USD', cmMon: '', spAmt: '', spCur: 'USD', spMon: '', pay: '', checks: {}, gen: false});
 let st = blank();
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = Object.assign(blank(), s); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -194,6 +207,7 @@ const discOk = v => v === '' || (/^\d+(\.\d+)?$/.test(v) && +v >= 0 && +v <= 100
 const isDone = i => {
   const s = STEPS[i];
   if (s.pct) return st.d5 && discOk(st.disc);
+  if (s.money) return amtOk(st[s.k + 'Amt']) && monOk(st[s.k + 'Mon']);
   if (ENTK[s.k]) return !!st[s.k] && !!st[s.k + 'Name'].trim();
   return !!st[s.k];
 };
@@ -209,6 +223,12 @@ function renderSteps() {
       body = `<div class="row"><label class="inp" for="disc"><input id="disc" inputmode="decimal" placeholder="例如 15" value="${esc(st.disc)}" ${locked ? 'disabled' : ''}><span>%</span></label>
         <button class="btn pri" type="button" id="d5next" ${locked ? 'disabled' : ''}>${st.disc ? '确认' : '暂不填写'}</button></div>
         <p class="err" id="discErr" ${discOk(st.disc) ? 'hidden' : ''}>请输入 0 到 100 之间的数字</p>`;
+    } else if (s.money) {
+      const k = s.k, dis = locked ? 'disabled' : '';
+      body = `<div class="row"><label class="inp" for="${k}Amt"><em>每月</em><input id="${k}Amt" data-f="${k}Amt" inputmode="decimal" placeholder="例如 20000" value="${esc(st[k + 'Amt'])}" ${dis}></label>
+        <select class="sel" id="${k}Cur" data-f="${k}Cur" aria-label="币种" ${dis}>${CUR.map(c => `<option ${st[k + 'Cur'] === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <label class="inp" for="${k}Mon"><input id="${k}Mon" data-f="${k}Mon" inputmode="numeric" placeholder="月份数" value="${esc(st[k + 'Mon'])}" style="width:5em" ${dis}><span>个月</span></label></div>
+        <p class="err" id="${k}Err" hidden></p><p class="tot" id="${k}Tot"></p>`;
     } else {
       body = `<div class="opts">${s.opts.map(o => `<button class="opt" type="button" data-k="${s.k}" data-v="${esc(o)}" aria-pressed="${st[s.k] === o}" ${locked ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`;
       if (s.k === 'svc' && st.svc) {
@@ -223,25 +243,40 @@ function renderSteps() {
   }).join('');
 }
 
+function moneyFeedback() {
+  ['cm', 'sp'].forEach(k => {
+    const e = $(k + 'Err'), t = $(k + 'Tot');
+    if (!e) return;
+    const a = st[k + 'Amt'].trim(), m = st[k + 'Mon'].trim();
+    const msg = a && !amtOk(a) ? '额度请填大于 0 的数字' : (m && !monOk(m) ? '月份数请填 1 以上的整数' : '');
+    e.textContent = msg; e.hidden = !msg;
+    t.innerHTML = money(k) ? '合计 <b>' + esc(num(a * m) + ' ' + st[k + 'Cur']) + '</b>' : '';
+  });
+}
 function todoGroups() {
   const g = TODO.map(x => ({g: x.g, items: x.items.map(t => ({t}))}));
   if (st.ab === '是') g.splice(1, 0, {g: 'AB 协同', items: AB_TODO.map(t => ({t, hit: true}))});
   return g;
 }
 
+function gap() {
+  if (!money('cm') || !money('sp') || st.cmCur !== st.spCur) return '';
+  const d = st.cmAmt * st.cmMon - st.spAmt * st.spMon;
+  return `<dt>前后向差额</dt><dd>${esc(num(d) + ' ' + st.cmCur)}</dd>`;
+}
 function renderSlip() {
   const n = doneCount();
   $('barFill').style.width = (n / STEPS.length * 100) + '%';
-  $('progTxt').textContent = n + ' / 6 步';
-  $('slipState').textContent = n === 6 ? '已选完，可下单' : (n ? '进行中' : '待选择');
+  $('progTxt').textContent = n + ' / ' + N + ' 步';
+  $('slipState').textContent = n === N ? '已选完，可下单' : (n ? '进行中' : '待选择');
   const v = (x, alt) => x ? esc(x) : `<span class="empty">${alt || '未选择'}</span>`;
   const svc = st.svc ? esc(st.svc) + (st.svc === 'IAM' && st.vendor ? `（${esc(st.vendor)}）` : '') : '<span class="empty">未选择</span>';
   const disc = st.disc && discOk(st.disc) ? esc(st.disc) + '%' : `<span class="empty">${st.d5 ? '未填写' : '未选择'}</span>`;
-  $('kv').innerHTML = `<dt>Token 服务</dt><dd>${svc}</dd><dt>官网价折扣</dt><dd>${disc}</dd><dt>AB 协同</dt><dd>${v(st.ab)}</dd>`;
+  $('kv').innerHTML = `<dt>Token 服务</dt><dd>${svc}</dd><dt>官网价折扣</dt><dd>${disc}</dd><dt>客户月消费</dt><dd>${v(money('cm'), '未填写')}</dd><dt>供应商支付</dt><dd>${v(money('sp'), '未填写')}</dd>${gap()}<dt>付费方式</dt><dd>${v(st.pay)}</dd><dt>AB 协同</dt><dd>${v(st.ab)}</dd>`;
   const node = (lbl, k) => `<div class="node ${st[k] ? 'set' : ''}"><small>${lbl}</small><b>${st[k] ? esc(st[k]) : '—'}</b><small>${esc(st[k + 'Name'].trim()) || '未填名称'}</small></div>`;
   $('chain').innerHTML = node('客户', 'cust') + '<div class="link">前向</div>' + node('CT', 'ct') + '<div class="link">后向</div>' + node('供应商', 'sup');
-  $('gen').disabled = n < 6;
-  $('gen').textContent = n < 6 ? `生成中台下单结果（还差 ${6 - n} 步）` : '生成中台下单结果';
+  $('gen').disabled = n < N;
+  $('gen').textContent = n < N ? `生成中台下单结果（还差 ${N - n} 步）` : '生成中台下单结果';
   renderOut();
   $('todo').innerHTML = todoGroups().map(g => {
     const c = g.items.filter(it => st.checks[g.g + '|' + it.t]).length;
@@ -273,30 +308,33 @@ const discTxt = () => st.disc ? st.disc + '%' : '未填写';
 const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 function outRows() {
   const r = [
-    ['Token 服务', svcTxt(), SVC_HINT[st.svc] ? SVC_HINT[st.svc].replace(/：.*$/, '') : ''],
-    ['客户签约主体', st.custName.trim(), st.cust],
-    ['CT 签约主体', st.ctName.trim(), st.ct],
-    ['供应商签约主体', st.supName.trim(), st.sup],
+    ['Token 服务', svcTxt(), ''],
+    ['客户签约主体', st.cust + '｜' + st.custName.trim(), ''],
+    ['CT 签约主体', st.ct + '｜' + st.ctName.trim(), ''],
+    ['供应商签约主体', st.sup + '｜' + st.supName.trim(), ''],
     ['与原厂官网价格折扣', discTxt(), ''],
+    ['客户月消费额度', money('cm'), ''],
+    ['供应商支付额度', money('sp'), ''],
+    ['付费方式', st.pay, ''],
     ['是否 AB 协同', st.ab, st.ab === '是' ? '需与 A 端、北分协同，并在 CRM 创建商机' : '']
   ];
   return r;
 }
 function outText() {
   const L = ['【Token 业务中台下单信息】', '生成时间：' + (st.genAt || stamp())];
-  outRows().forEach(([k, v, n], i) => L.push(k + '：' + (i >= 1 && i <= 3 ? n + '｜' + v : v) + (i === 5 && n ? '（' + n + '）' : '')));
+  outRows().forEach(([k, v, n]) => L.push(k + '：' + v + (n ? '（' + n + '）' : '')));
   return L.join('\n');
 }
 function renderOut() {
   const box = $('out');
-  if (!st.gen || doneCount() < 6) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!st.gen || doneCount() < N) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
   box.innerHTML = `<header><h2>中台下单信息</h2><span>生成时间 ${esc(st.genAt)}</span></header>
     <div class="scroll"><table class="otbl"><tbody>${outRows().map(([k, v, n]) => `<tr><th>${k}</th><td><b>${esc(v)}</b>${n ? `<small>${esc(n)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <pre id="outTxt">${esc(outText())}</pre>
     <div class="acts row"><button class="btn pri" id="copyOut" type="button">复制下单信息</button><span id="outMsg" style="color:var(--ok);font-size:14px"></span></div>`;
 }
-function render() { renderSteps(); renderSlip(); renderMap(); save(); }
+function render() { renderSteps(); moneyFeedback(); renderSlip(); renderMap(); save(); }
 
 const ent = k => st[k] ? st[k] + (st[k + 'Name'].trim() ? '｜' + st[k + 'Name'].trim() : '｜未填名称') : '未选择';
 function summary() {
@@ -307,6 +345,9 @@ function summary() {
     'CT 签约主体：' + ent('ct'),
     '供应商签约主体：' + ent('sup'),
     '与原厂官网价格折扣：' + (st.disc && discOk(st.disc) ? st.disc + '%' : '未填写'),
+    '客户月消费额度：' + (money('cm') || '未填写'),
+    '供应商支付额度：' + (money('sp') || '未填写'),
+    '付费方式：' + (st.pay || '未选择'),
     'AB 协同：' + (st.ab || '未选择')
   ];
   if (st.ab === '是') L.push('提醒：请与 A 端、北分协同，并在 CRM 创建商机。');
@@ -325,7 +366,7 @@ document.addEventListener('click', e => {
     st.disc = st.disc.trim(); st.d5 = true; render(); return;
   }
   if (e.target.id === 'reset') { st = blank(); $('copyMsg').textContent = ''; render(); window.scrollTo({top: 0}); return; }
-  if (e.target.id === 'gen' && doneCount() === 6) { st.gen = true; st.genAt = stamp(); renderSlip(); save(); $('out').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'}); return; }
+  if (e.target.id === 'gen' && doneCount() === N) { st.gen = true; st.genAt = stamp(); renderSlip(); save(); $('out').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'}); return; }
   if (e.target.id === 'copyOut') {
     navigator.clipboard.writeText(outText()).then(() => { $('outMsg').textContent = '已复制，可以发给中台。'; })
       .catch(() => { $('outMsg').textContent = '浏览器不允许自动复制，请手动选择上方文字复制。'; });
@@ -345,10 +386,12 @@ document.addEventListener('input', e => {
     renderSlip(); renderMapProgress(); save();
   }
   if (e.target.dataset && e.target.dataset.name) { st[e.target.dataset.name + 'Name'] = e.target.value; renderMapProgress(); renderSlip(); save(); }
+  if (e.target.dataset && e.target.dataset.f) { st[e.target.dataset.f] = e.target.value.trim(); moneyFeedback(); renderMapProgress(); renderSlip(); save(); }
   if (e.target.id === 'vendor') { st.vendor = e.target.value; renderSlip(); save(); }
 });
 document.addEventListener('change', e => {
   const c = e.target.dataset && e.target.dataset.c;
+  if (e.target.dataset && e.target.dataset.f) { st[e.target.dataset.f] = e.target.value.trim(); moneyFeedback(); renderMapProgress(); renderSlip(); save(); }
   if (c) { st.checks[c] = e.target.checked; renderSlip(); save(); }
 });
 document.addEventListener('keydown', e => {
@@ -362,7 +405,7 @@ function renderMapProgress() {
     el.classList.toggle('active', !isDone(i) && i === open);
     const lock = i > open;
     el.classList.toggle('locked', lock);
-    el.querySelectorAll('button,input').forEach(b => { if (b.id !== 'disc' && b.id !== 'd5next') b.disabled = lock; });
+    el.querySelectorAll('button,input,select').forEach(b => { if (b.id !== 'disc' && b.id !== 'd5next') b.disabled = lock; });
   });
 }
 render();
