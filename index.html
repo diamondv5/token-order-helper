@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token 下单小帮手</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an internal ordering checklist for sales and sales assistants
+   IDEA a routing work order (工单) that fills in as each step is chosen
+   PICTURE the live order slip with the contract chain 客户 → CT → 供应商 drawn across it
+   COLOUR white ground, ink #14110f, ultramarine #1d2bd8 for chosen, amber for reminders
+   TYPE Noto Sans SC throughout, 700 titles
+   LAYOUT laptop: steps left, sticky order slip right, full map below; phone: progress bar, steps, slip, map */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e9e9f0);--mut:light-dark(#5d5f6b,#a3a5b5);--line:light-dark(#e2e3ea,#262838);--panel:light-dark(#f6f7fb,#151726);--ac:light-dark(#1d2bd8,#8d95ff);--acbg:light-dark(#eceeff,#1c2050);--wn:light-dark(#9a4a00,#ffb867);--wnbg:light-dark(#fff3e0,#2e2210);--ok:light-dark(#11784b,#5fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:32px 0 20px;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(30px,4vw,42px);line-height:1.1;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
+header p{margin:0;color:var(--mut);max-width:62ch}
+.prog{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.prog .wrap{display:flex;align-items:center;gap:14px;padding-block:10px}
+.bar{flex:1;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ac);width:0;transition:width .3s}
+.prog b{font-weight:500;white-space:nowrap;font-size:14px}
+.btn{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--mut)}
+.btn:focus-visible,.opt:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--bg)}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:32px;padding-block:28px}
+.step{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px;background:var(--bg)}
+.step.locked{opacity:.45}
+.step.active{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+.sh{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+.n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:500;border:1px solid var(--line);color:var(--mut)}
+.done .n{background:var(--ac);border-color:var(--ac);color:var(--bg)}
+.active .n{border-color:var(--ac);color:var(--ac)}
+.sh h2{font-size:18px;margin:0;font-weight:500}
+.sh small{color:var(--mut);font-size:14px;margin-left:auto;white-space:nowrap}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:10px}
+.opt{font:inherit;min-height:48px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;padding:8px 12px}
+.opt:hover:not(:disabled){border-color:var(--ac)}
+.opt[aria-pressed=true]{background:var(--acbg);border-color:var(--ac);color:var(--ac);font-weight:500}
+.opt:disabled{cursor:not-allowed}
+.hint{margin:10px 0 0;font-size:14px;color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 12px;min-height:48px}
+.inp input{font:inherit;font-size:16px;border:0;background:none;color:var(--ink);width:7em;outline:none}
+.inp span{color:var(--mut)}
+.name{margin-top:10px}
+.name .inp{width:100%}
+.name .inp input{width:100%}
+.out{border:2px solid var(--ac);border-radius:12px;padding:20px;margin:0 0 32px;background:var(--bg)}
+.out header{padding:0 0 12px;border:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
+.out h2{margin:0;font-size:22px}
+.out header span{color:var(--mut);font-size:14px}
+.otbl{width:100%;border-collapse:collapse;font-size:15px}
+.otbl th,.otbl td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.otbl th{width:9em;color:var(--mut);font-weight:400;background:var(--panel)}
+.otbl td b{font-weight:500}
+.otbl td small{color:var(--mut);margin-left:8px}
+.out .acts{padding:16px 0 0}
+.out pre{white-space:pre-wrap;background:var(--panel);border-radius:8px;padding:12px 14px;font-family:inherit;font-size:14px;line-height:1.7;margin:14px 0 0}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.err{color:#d0302f;font-size:14px;margin:8px 0 0}
+.warn{margin-top:12px;padding:12px 14px;border-radius:8px;background:var(--wnbg);color:var(--wn);font-size:15px}
+.warn b{font-weight:700}
+aside{position:sticky;top:64px;align-self:start}
+.slip{border:1px solid var(--ink);border-radius:12px;overflow:hidden}
+.slip header{padding:16px 20px;border:0;border-bottom:1px dashed var(--mut);display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.slip h3{margin:0;font-size:20px}
+.slip header span{font-size:14px;color:var(--mut);white-space:nowrap}
+.kv{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 12px;padding:16px 20px;font-size:15px}
+.kv dt{color:var(--mut)}
+.kv dd{margin:0;font-weight:500}
+.empty{color:var(--mut);font-weight:400}
+.chain{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;padding:4px 20px 18px}
+.node{border:1px solid var(--line);border-radius:8px;padding:10px 6px;text-align:center;background:var(--panel)}
+.node.set{border-color:var(--ac);background:var(--acbg)}
+.node small{display:block;color:var(--mut);font-size:13px}
+.node b{font-weight:500;font-size:15px}
+.node.set b{color:var(--ac)}
+.link{text-align:center;font-size:13px;color:var(--mut);line-height:1.2}
+.link::after{content:"";display:block;height:1px;background:var(--mut);margin-top:4px;min-width:22px}
+.todo{border-top:1px dashed var(--mut);padding:14px 20px 18px}
+.todo h4{margin:12px 0 6px;font-size:15px;font-weight:500;display:flex;justify-content:space-between}
+.todo h4:first-child{margin-top:0}
+.todo h4 span{color:var(--mut);font-weight:400;font-size:14px}
+.todo label{display:flex;gap:10px;align-items:center;min-height:34px;font-size:15px;cursor:pointer}
+.todo input{width:18px;height:18px;accent-color:var(--ac);flex:none}
+.todo label.hit{color:var(--wn);font-weight:500}
+.todo input:checked+span{color:var(--mut);text-decoration:line-through}
+.acts{display:flex;gap:10px;padding:0 20px 18px;flex-wrap:wrap}
+.acts .btn{flex:1}
+#copyMsg{padding:0 20px 14px;margin:0;font-size:14px;color:var(--ok);min-height:1em}
+.map{border-top:1px solid var(--line);padding-block:32px 48px}
+.map h2{font-size:26px;margin:0 0 4px}
+.map>.wrap>p{margin:0 0 24px;color:var(--mut)}
+.stn{display:grid;grid-template-columns:24px 10em minmax(0,1fr);gap:0 16px;position:relative;padding-bottom:22px}
+.stn::before{content:"";position:absolute;left:11px;top:14px;bottom:0;width:2px;background:var(--line)}
+.stn:last-child::before{display:none}
+.dot{width:24px;height:24px;border-radius:50%;border:2px solid var(--ac);background:var(--bg);position:relative;z-index:1}
+.stn h3{margin:0;font-size:17px;font-weight:500}
+.stn h3 small{display:block;color:var(--mut);font-size:14px;font-weight:400}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:14px;background:var(--panel)}
+.chip.on{border-color:var(--ac);background:var(--acbg);color:var(--ac);font-weight:500}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:10px;margin-top:10px}
+.team{border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px}
+.team b{display:block;font-size:15px;font-weight:500;margin-bottom:2px}
+.team div{color:var(--mut)}
+.mode{border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px;flex:1 1 16em}
+.mode b{display:block;font-size:15px;font-weight:500}
+.mode.on{border-color:var(--ac);background:var(--acbg)}
+.mode.on b{color:var(--ac)}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+@media(max-width:600px){.stn{grid-template-columns:24px minmax(0,1fr)}.stn>div:last-child{grid-column:2}.stn h3{margin-bottom:8px}.chain{padding-inline:12px}.kv{grid-template-columns:6.5em minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap"><header>
+<h1>Token 下单小帮手</h1>
+<p>销售或销售助理按顺序完成 6 个选择，右侧会生成本单的工单和待办清单，可以一键复制发到群里。页面最下方是完整的下单流程和对接人。</p>
+</header></div>
+<div class="prog"><div class="wrap"><div class="bar"><i id="barFill"></i></div><b id="progTxt">0 / 6 步</b><button class="btn" id="reset" type="button">重新开始</button></div></div>
+
+<div class="wrap"><main>
+<div id="steps"></div>
+<aside>
+<div class="slip">
+<header><h3>本单工单</h3><span id="slipState">待选择</span></header>
+<dl class="kv" id="kv"></dl>
+<div class="chain" id="chain"></div>
+<div class="todo" id="todo"></div>
+<div class="acts"><button class="btn pri" id="gen" type="button" disabled>生成中台下单结果</button><button class="btn" id="copy" type="button">复制工单摘要</button></div>
+<p id="copyMsg" aria-live="polite"></p>
+</div>
+</aside>
+</main>
+<section class="out" id="out" hidden aria-live="polite"></section>
+</div>
+
+<section class="map"><div class="wrap">
+<h2>下单全流程</h2>
+<p>当前这单选中的转售模式会高亮显示。</p>
+<div id="map"></div>
+</div></section>
+
+<script>
+{
+const ENT = ['香港', '新加坡', '当地国别'];
+const STEPS = [
+  {k: 'svc', t: 'Token 服务', sub: '三选一', opts: ['Token Hub', 'Eco Token', 'IAM']},
+  {k: 'cust', t: '客户签约主体', sub: '三选一', opts: ENT},
+  {k: 'ct', t: 'CT 签约主体', sub: '三选一', opts: ENT},
+  {k: 'sup', t: '供应商签约主体', sub: '三选一', opts: ENT},
+  {k: 'disc', t: '与原厂官网价格折扣', sub: '选填', pct: true},
+  {k: 'ab', t: '是否为 AB 协同', sub: '二选一', opts: ['是', '否']}
+];
+const SVC_HINT = {
+  'Token Hub': '聚合平台：客户需要全部模型时选择。',
+  'IAM': 'CA 产品：客户需要单一模型时选择，需要选定具体的模型厂商。',
+  'Eco Token': ''
+};
+const TODO = [
+  {g: '拉齐人员', items: ['AB 端', '省市公司接口人', '销售助理', 'SE', 'Pricing', 'PM']},
+  {g: '收集信息', items: ['购买模型', '月承诺量', '交付模式', '前后向价格']},
+  {g: '准备材料', items: ['客户信息收集', '供应商信息收集', 'CTAPHK 下单必要性邮件', '三家比价材料', '六必有']},
+  {g: '系统下单', items: ['客户注册', '供应商注册', 'CRM', 'iSales', 'BSS']}
+];
+const AB_TODO = ['与 A 端、北分协同', '在 CRM 创建商机'];
+const TEAMS = [
+  {n: '泰国支撑', p: ['Kroos 刘']},
+  {n: '亚太支撑', p: ['SA：蔡佩银', 'SE：孙利军', 'Pricing：刘楠', 'PM：吴宏兴（负责前后向对账）']},
+  {n: '亚太 Token 小组', p: ['组长：王辰光', '副组长：张擘超', '专家：Camino']},
+  {n: '总部 Token 产品团队', p: ['负责人：Nemo 总', '支撑专家：Dylan、陈思仁、Daniel 梁']}
+];
+const ENTK = {cust: '客户', ct: 'CT', sup: '供应商'};
+const KEY = 'token-order-helper-v1';
+const blank = () => ({svc: '', cust: '', ct: '', sup: '', disc: '', d5: false, ab: '', vendor: '', custName: '', ctName: '', supName: '', checks: {}, gen: false});
+let st = blank();
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = Object.assign(blank(), s); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+const discOk = v => v === '' || (/^\d+(\.\d+)?$/.test(v) && +v >= 0 && +v <= 100);
+const isDone = i => {
+  const s = STEPS[i];
+  if (s.pct) return st.d5 && discOk(st.disc);
+  if (ENTK[s.k]) return !!st[s.k] && !!st[s.k + 'Name'].trim();
+  return !!st[s.k];
+};
+const doneCount = () => STEPS.filter((_, i) => isDone(i)).length;
+const firstOpen = () => { for (let i = 0; i < STEPS.length; i++) if (!isDone(i)) return i; return STEPS.length; };
+
+function renderSteps() {
+  const open = firstOpen();
+  $('steps').innerHTML = STEPS.map((s, i) => {
+    const locked = i > open, cls = isDone(i) ? 'done' : (i === open ? 'active' : (locked ? 'locked' : ''));
+    let body = '';
+    if (s.pct) {
+      body = `<div class="row"><label class="inp" for="disc"><input id="disc" inputmode="decimal" placeholder="例如 15" value="${esc(st.disc)}" ${locked ? 'disabled' : ''}><span>%</span></label>
+        <button class="btn pri" type="button" id="d5next" ${locked ? 'disabled' : ''}>${st.disc ? '确认' : '暂不填写'}</button></div>
+        <p class="err" id="discErr" ${discOk(st.disc) ? 'hidden' : ''}>请输入 0 到 100 之间的数字</p>`;
+    } else {
+      body = `<div class="opts">${s.opts.map(o => `<button class="opt" type="button" data-k="${s.k}" data-v="${esc(o)}" aria-pressed="${st[s.k] === o}" ${locked ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`;
+      if (s.k === 'svc' && st.svc) {
+        const h = SVC_HINT[st.svc];
+        if (h) body += `<p class="hint">${h}</p>`;
+        if (st.svc === 'IAM') body += `<div class="row" style="margin-top:10px"><label class="inp" for="vendor"><input id="vendor" placeholder="模型厂商（选填）" value="${esc(st.vendor)}" style="width:12em"></label></div>`;
+      }
+      if (ENTK[s.k]) body += `<div class="name"><label class="inp" for="${s.k}Name"><input id="${s.k}Name" data-name="${s.k}" placeholder="${ENTK[s.k]}签约主体名称（必填）" value="${esc(st[s.k + 'Name'])}" ${locked ? 'disabled' : ''} autocomplete="off"></label></div>`;
+      if (s.k === 'ab' && st.ab === '是') body += `<div class="warn" role="status"><b>提醒：</b>本单为 AB 协同，请与 A 端、北分协同，并在 CRM 创建商机。</div>`;
+    }
+    return `<section class="step ${cls}" aria-disabled="${locked}"><div class="sh"><span class="n">${i + 1}</span><h2>${s.t}</h2><small>${s.sub}</small></div>${body}</section>`;
+  }).join('');
+}
+
+function todoGroups() {
+  const g = TODO.map(x => ({g: x.g, items: x.items.map(t => ({t}))}));
+  if (st.ab === '是') g.splice(1, 0, {g: 'AB 协同', items: AB_TODO.map(t => ({t, hit: true}))});
+  return g;
+}
+
+function renderSlip() {
+  const n = doneCount();
+  $('barFill').style.width = (n / STEPS.length * 100) + '%';
+  $('progTxt').textContent = n + ' / 6 步';
+  $('slipState').textContent = n === 6 ? '已选完，可下单' : (n ? '进行中' : '待选择');
+  const v = (x, alt) => x ? esc(x) : `<span class="empty">${alt || '未选择'}</span>`;
+  const svc = st.svc ? esc(st.svc) + (st.svc === 'IAM' && st.vendor ? `（${esc(st.vendor)}）` : '') : '<span class="empty">未选择</span>';
+  const disc = st.disc && discOk(st.disc) ? esc(st.disc) + '%' : `<span class="empty">${st.d5 ? '未填写' : '未选择'}</span>`;
+  $('kv').innerHTML = `<dt>Token 服务</dt><dd>${svc}</dd><dt>官网价折扣</dt><dd>${disc}</dd><dt>AB 协同</dt><dd>${v(st.ab)}</dd>`;
+  const node = (lbl, k) => `<div class="node ${st[k] ? 'set' : ''}"><small>${lbl}</small><b>${st[k] ? esc(st[k]) : '—'}</b><small>${esc(st[k + 'Name'].trim()) || '未填名称'}</small></div>`;
+  $('chain').innerHTML = node('客户', 'cust') + '<div class="link">前向</div>' + node('CT', 'ct') + '<div class="link">后向</div>' + node('供应商', 'sup');
+  $('gen').disabled = n < 6;
+  $('gen').textContent = n < 6 ? `生成中台下单结果（还差 ${6 - n} 步）` : '生成中台下单结果';
+  renderOut();
+  $('todo').innerHTML = todoGroups().map(g => {
+    const c = g.items.filter(it => st.checks[g.g + '|' + it.t]).length;
+    return `<h4>${g.g}<span>${c}/${g.items.length}</span></h4>` + g.items.map(it => {
+      const id = g.g + '|' + it.t;
+      return `<label class="${it.hit ? 'hit' : ''}"><input type="checkbox" data-c="${esc(id)}" ${st.checks[id] ? 'checked' : ''}><span>${esc(it.t)}</span></label>`;
+    }).join('');
+  }).join('');
+}
+
+function renderMap() {
+  const on = m => (m === 'hub' && st.svc === 'Token Hub') || (m === 'iam' && st.svc === 'IAM') ? 'on' : '';
+  const chips = (arr, hit) => `<div class="chips">${arr.map(x => `<span class="chip ${hit && hit.includes(x) ? 'on' : ''}">${esc(x)}</span>`).join('')}</div>`;
+  const stn = (t, sub, body) => `<div class="stn"><span class="dot"></span><h3>${t}<small>${sub}</small></h3><div>${body}</div></div>`;
+  $('map').innerHTML =
+    stn('Token 业务商机到达', '起点', '') +
+    stn('拉齐人员', '明确各方分工', chips(TODO[0].items) + `<div class="teams">${TEAMS.map(t => `<div class="team"><b>${t.n}</b>${t.p.map(p => `<div>${esc(p)}</div>`).join('')}</div>`).join('')}</div>`) +
+    stn('收集信息', '锁定商务要素', chips(TODO[1].items)) +
+    stn('选择转售模式', '按模型需求分流', `<div class="row" style="align-items:stretch">
+      <div class="mode ${on('hub')}"><b>需要全部模型 → 聚合平台</b>Token Hub（Onnet）、xftoken（Offnet）</div>
+      <div class="mode ${on('iam')}"><b>需要单一模型 → IAM</b>CA 产品，走 IAM，选择具体的模型厂商</div></div>`) +
+    stn('准备材料', '合规与审批依据', chips(TODO[2].items)) +
+    stn('系统下单', '注册与订单流转', chips(['客户注册', '供应商注册', 'CRM', 'iSales', 'BSS'])) +
+    stn('下单完成', '终点', '');
+}
+
+const svcTxt = () => st.svc + (st.svc === 'IAM' && st.vendor.trim() ? '（模型厂商：' + st.vendor.trim() + '）' : '');
+const discTxt = () => st.disc ? st.disc + '%' : '未填写';
+const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+function outRows() {
+  const r = [
+    ['Token 服务', svcTxt(), SVC_HINT[st.svc] ? SVC_HINT[st.svc].replace(/：.*$/, '') : ''],
+    ['客户签约主体', st.custName.trim(), st.cust],
+    ['CT 签约主体', st.ctName.trim(), st.ct],
+    ['供应商签约主体', st.supName.trim(), st.sup],
+    ['与原厂官网价格折扣', discTxt(), ''],
+    ['是否 AB 协同', st.ab, st.ab === '是' ? '需与 A 端、北分协同，并在 CRM 创建商机' : '']
+  ];
+  return r;
+}
+function outText() {
+  const L = ['【Token 业务中台下单信息】', '生成时间：' + (st.genAt || stamp())];
+  outRows().forEach(([k, v, n], i) => L.push(k + '：' + (i >= 1 && i <= 3 ? n + '｜' + v : v) + (i === 5 && n ? '（' + n + '）' : '')));
+  return L.join('\n');
+}
+function renderOut() {
+  const box = $('out');
+  if (!st.gen || doneCount() < 6) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `<header><h2>中台下单信息</h2><span>生成时间 ${esc(st.genAt)}</span></header>
+    <div class="scroll"><table class="otbl"><tbody>${outRows().map(([k, v, n]) => `<tr><th>${k}</th><td><b>${esc(v)}</b>${n ? `<small>${esc(n)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <pre id="outTxt">${esc(outText())}</pre>
+    <div class="acts row"><button class="btn pri" id="copyOut" type="button">复制下单信息</button><span id="outMsg" style="color:var(--ok);font-size:14px"></span></div>`;
+}
+function render() { renderSteps(); renderSlip(); renderMap(); save(); }
+
+const ent = k => st[k] ? st[k] + (st[k + 'Name'].trim() ? '｜' + st[k + 'Name'].trim() : '｜未填名称') : '未选择';
+function summary() {
+  const L = [
+    '【Token 下单工单】',
+    'Token 服务：' + (st.svc || '未选择') + (st.svc === 'IAM' && st.vendor ? '（' + st.vendor + '）' : ''),
+    '客户签约主体：' + ent('cust'),
+    'CT 签约主体：' + ent('ct'),
+    '供应商签约主体：' + ent('sup'),
+    '与原厂官网价格折扣：' + (st.disc && discOk(st.disc) ? st.disc + '%' : '未填写'),
+    'AB 协同：' + (st.ab || '未选择')
+  ];
+  if (st.ab === '是') L.push('提醒：请与 A 端、北分协同，并在 CRM 创建商机。');
+  todoGroups().forEach(g => {
+    const left = g.items.filter(it => !st.checks[g.g + '|' + it.t]).map(it => it.t);
+    L.push(g.g + '：' + (left.length ? '待完成 ' + left.join('、') : '已完成'));
+  });
+  return L.join('\n');
+}
+
+document.addEventListener('click', e => {
+  const o = e.target.closest('.opt');
+  if (o && !o.disabled) { st[o.dataset.k] = o.dataset.v; if (o.dataset.k === 'svc' && o.dataset.v !== 'IAM') st.vendor = ''; render(); return; }
+  if (e.target.id === 'd5next') {
+    if (!discOk(st.disc.trim())) { $('discErr').hidden = false; return; }
+    st.disc = st.disc.trim(); st.d5 = true; render(); return;
+  }
+  if (e.target.id === 'reset') { st = blank(); $('copyMsg').textContent = ''; render(); window.scrollTo({top: 0}); return; }
+  if (e.target.id === 'gen' && doneCount() === 6) { st.gen = true; st.genAt = stamp(); renderSlip(); save(); $('out').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'}); return; }
+  if (e.target.id === 'copyOut') {
+    navigator.clipboard.writeText(outText()).then(() => { $('outMsg').textContent = '已复制，可以发给中台。'; })
+      .catch(() => { $('outMsg').textContent = '浏览器不允许自动复制，请手动选择上方文字复制。'; });
+    return;
+  }
+  if (e.target.id === 'copy') {
+    const txt = summary();
+    navigator.clipboard.writeText(txt).then(() => { $('copyMsg').textContent = '已复制，可以直接粘贴到群里或邮件。'; })
+      .catch(() => { $('copyMsg').textContent = '浏览器不允许自动复制，请手动选择上方内容复制。'; });
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'disc') {
+    st.disc = e.target.value.trim(); st.d5 = false;
+    $('discErr').hidden = discOk(st.disc);
+    $('d5next').textContent = st.disc ? '确认' : '暂不填写';
+    renderSlip(); renderMapProgress(); save();
+  }
+  if (e.target.dataset && e.target.dataset.name) { st[e.target.dataset.name + 'Name'] = e.target.value; renderMapProgress(); renderSlip(); save(); }
+  if (e.target.id === 'vendor') { st.vendor = e.target.value; renderSlip(); save(); }
+});
+document.addEventListener('change', e => {
+  const c = e.target.dataset && e.target.dataset.c;
+  if (c) { st.checks[c] = e.target.checked; renderSlip(); save(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'disc' && e.key === 'Enter') $('d5next').click();
+});
+function renderMapProgress() {
+  const steps = document.querySelectorAll('.step');
+  const open = firstOpen();
+  steps.forEach((el, i) => {
+    el.classList.toggle('done', isDone(i));
+    el.classList.toggle('active', !isDone(i) && i === open);
+    const lock = i > open;
+    el.classList.toggle('locked', lock);
+    el.querySelectorAll('button,input').forEach(b => { if (b.id !== 'disc' && b.id !== 'd5next') b.disabled = lock; });
+  });
+}
+render();
+}
+</script>
+</body>
+</html>
