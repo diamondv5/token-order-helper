@@ -53,6 +53,10 @@ main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:32px;
 .inp input{font:inherit;font-size:16px;border:0;background:none;color:var(--ink);width:7em;outline:none}
 .inp span{color:var(--mut)}
 .name{margin-top:10px}
+.note{width:100%;font:inherit;font-size:16px;line-height:1.6;min-height:96px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:10px 12px}
+.cnt{margin:6px 0 0;font-size:14px;color:var(--mut);text-align:right}
+.cnt.over{color:#d0302f}
+.kv dd.pre{white-space:pre-wrap;font-weight:400}
 .sel{font:inherit;font-size:16px;min-height:48px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:0 10px}
 .inp em{font-style:normal;color:var(--mut);margin-right:8px;white-space:nowrap}
 .tot{margin:10px 0 0;font-size:15px}
@@ -130,9 +134,9 @@ aside{position:sticky;top:64px;align-self:start}
 <body>
 <div class="wrap"><header>
 <h1>Token 下单小帮手</h1>
-<p>销售或销售助理按顺序完成 9 步选择，右侧会生成本单的工单和待办清单，可以一键复制发到群里。页面最下方是完整的下单流程和对接人。</p>
+<p>销售或销售助理按顺序完成 10 步，右侧会生成本单的工单和待办清单，可以一键复制发到群里。页面最下方是完整的下单流程和对接人。</p>
 </header></div>
-<div class="prog"><div class="wrap"><div class="bar"><i id="barFill"></i></div><b id="progTxt">0 / 9 步</b><button class="btn" id="reset" type="button">重新开始</button></div></div>
+<div class="prog"><div class="wrap"><div class="bar"><i id="barFill"></i></div><b id="progTxt">0 / 10 步</b><button class="btn" id="reset" type="button">重新开始</button></div></div>
 
 <div class="wrap"><main>
 <div id="steps"></div>
@@ -168,7 +172,8 @@ const STEPS = [
   {k: 'cm', t: '客户月消费额度', sub: '必填', money: true},
   {k: 'sp', t: '供应商支付额度', sub: '必填', money: true},
   {k: 'pay', t: '付费方式', sub: '二选一', opts: ['保底', 'PAYG']},
-  {k: 'ab', t: '是否为 AB 协同', sub: '二选一', opts: ['是', '否']}
+  {k: 'ab', t: '是否为 AB 协同', sub: '二选一', opts: ['是', '否']},
+  {k: 'note', t: '备注', sub: '选填，140 字以内', note: true}
 ];
 const SVC_HINT = {
   'Token Hub': '聚合平台：客户需要全部模型时选择。',
@@ -184,11 +189,12 @@ const TODO = [
 const AB_TODO = ['与 A 端、北分协同', '在 CRM 创建商机'];
 const TEAMS = [
   {n: '泰国支撑', p: ['Kroos 刘']},
-  {n: '亚太支撑', p: ['SA：蔡佩银', 'SE：孙利军', 'Pricing：刘楠', 'PM：吴宏兴（负责前后向对账）']},
+  {n: '亚太支撑', p: ['SA：蔡佩银', 'SE：孙利军', 'Pricing：刘楠、董京达、崔玥', 'PM：吴宏兴（负责前后向对账）']},
   {n: '亚太 Token 小组', p: ['组长：王辰光', '副组长：张擘超', '专家：Camino']},
   {n: '总部 Token 产品团队', p: ['负责人：Nemo 总', '支撑专家：Dylan、陈思仁、Daniel 梁']}
 ];
 const N = STEPS.length;
+const len = v => [...v].length;
 const CUR = ['USD', 'HKD', 'SGD', 'THB', 'CNY'];
 const amtOk = v => /^\d+(\.\d+)?$/.test(v) && +v > 0;
 const monOk = v => /^\d+$/.test(v) && +v >= 1;
@@ -196,7 +202,7 @@ const num = v => Number(v).toLocaleString('en-US', {maximumFractionDigits: 2});
 const money = k => amtOk(st[k + 'Amt']) && monOk(st[k + 'Mon']) ? `${num(st[k + 'Amt'])} ${st[k + 'Cur']}/月 × ${st[k + 'Mon']} 个月，合计 ${num(st[k + 'Amt'] * st[k + 'Mon'])} ${st[k + 'Cur']}` : '';
 const ENTK = {cust: '客户', ct: 'CT', sup: '供应商'};
 const KEY = 'token-order-helper-v1';
-const blank = () => ({svc: '', cust: '', ct: '', sup: '', disc: '', d5: false, ab: '', vendor: '', custName: '', ctName: '', supName: '', cmAmt: '', cmCur: 'USD', cmMon: '', spAmt: '', spCur: 'USD', spMon: '', pay: '', checks: {}, gen: false});
+const blank = () => ({svc: '', cust: '', ct: '', sup: '', disc: '', d5: false, ab: '', vendor: '', note: '', custName: '', ctName: '', supName: '', cmAmt: '', cmCur: 'USD', cmMon: '', spAmt: '', spCur: 'USD', spMon: '', pay: '', checks: {}, gen: false});
 let st = blank();
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = Object.assign(blank(), s); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
@@ -207,6 +213,7 @@ const discOk = v => v === '' || (/^\d+(\.\d+)?$/.test(v) && +v >= 0 && +v <= 100
 const isDone = i => {
   const s = STEPS[i];
   if (s.pct) return st.d5 && discOk(st.disc);
+  if (s.note) return isDone(i - 1) && len(st.note) <= 140;
   if (s.money) return amtOk(st[s.k + 'Amt']) && monOk(st[s.k + 'Mon']);
   if (ENTK[s.k]) return !!st[s.k] && !!st[s.k + 'Name'].trim();
   return !!st[s.k];
@@ -223,6 +230,8 @@ function renderSteps() {
       body = `<div class="row"><label class="inp" for="disc"><input id="disc" inputmode="decimal" placeholder="例如 15" value="${esc(st.disc)}" ${locked ? 'disabled' : ''}><span>%</span></label>
         <button class="btn pri" type="button" id="d5next" ${locked ? 'disabled' : ''}>${st.disc ? '确认' : '暂不填写'}</button></div>
         <p class="err" id="discErr" ${discOk(st.disc) ? 'hidden' : ''}>请输入 0 到 100 之间的数字</p>`;
+    } else if (s.note) {
+      body = `<textarea class="note" id="note" maxlength="140" placeholder="说明本单的特殊情况，例如客户特殊要求、付款安排、需要中台注意的事项" ${locked ? 'disabled' : ''}>${esc(st.note)}</textarea><p class="cnt" id="noteCnt">${len(st.note)} / 140</p>`;
     } else if (s.money) {
       const k = s.k, dis = locked ? 'disabled' : '';
       body = `<div class="row"><label class="inp" for="${k}Amt"><em>每月</em><input id="${k}Amt" data-f="${k}Amt" inputmode="decimal" placeholder="例如 20000" value="${esc(st[k + 'Amt'])}" ${dis}></label>
@@ -280,7 +289,7 @@ function renderSlip() {
   const v = (x, alt) => x ? esc(x) : `<span class="empty">${alt || '未选择'}</span>`;
   const svc = st.svc ? esc(st.svc) + (st.svc === 'IAM' && st.vendor ? `（${esc(st.vendor)}）` : '') : '<span class="empty">未选择</span>';
   const disc = st.disc && discOk(st.disc) ? esc(st.disc) + '%' : `<span class="empty">${st.d5 ? '未填写' : '未选择'}</span>`;
-  $('kv').innerHTML = `<dt>Token 服务</dt><dd>${svc}</dd><dt>官网价折扣</dt><dd>${disc}</dd><dt>客户月消费</dt><dd>${v(money('cm'), '未填写')}</dd><dt>供应商支付</dt><dd>${v(money('sp'), '未填写')}</dd>${gap()}<dt>付费方式</dt><dd>${v(st.pay)}</dd><dt>AB 协同</dt><dd>${v(st.ab)}</dd>`;
+  $('kv').innerHTML = `<dt>Token 服务</dt><dd>${svc}</dd><dt>官网价折扣</dt><dd>${disc}</dd><dt>客户月消费</dt><dd>${v(money('cm'), '未填写')}</dd><dt>供应商支付</dt><dd>${v(money('sp'), '未填写')}</dd>${gap()}<dt>付费方式</dt><dd>${v(st.pay)}</dd><dt>AB 协同</dt><dd>${v(st.ab)}</dd><dt>备注</dt><dd class="pre">${v(st.note.trim(), '无')}</dd>`;
   const node = (lbl, k) => `<div class="node ${st[k] ? 'set' : ''}"><small>${lbl}</small><b>${st[k] ? esc(st[k]) : '—'}</b><small>${esc(st[k + 'Name'].trim()) || '未填名称'}</small></div>`;
   $('chain').innerHTML = node('客户', 'cust') + '<div class="link">前向</div>' + node('CT', 'ct') + '<div class="link">后向</div>' + node('供应商', 'sup');
   $('gen').disabled = n < N;
@@ -325,7 +334,8 @@ function outRows() {
     ['供应商支付额度', money('sp'), ''],
     ['毛利率', marginTxt(), '按合计计算：(客户 − 供应商) ÷ 客户'],
     ['付费方式', st.pay, ''],
-    ['是否 AB 协同', st.ab, st.ab === '是' ? '需与 A 端、北分协同，并在 CRM 创建商机' : '']
+    ['是否 AB 协同', st.ab, st.ab === '是' ? '需与 A 端、北分协同，并在 CRM 创建商机' : ''],
+    ['备注', st.note.trim() || '无', '']
   ];
   return r;
 }
@@ -358,7 +368,8 @@ function summary() {
     '供应商支付额度：' + (money('sp') || '未填写'),
     '毛利率：' + (marginTxt() || '未计算'),
     '付费方式：' + (st.pay || '未选择'),
-    'AB 协同：' + (st.ab || '未选择')
+    'AB 协同：' + (st.ab || '未选择'),
+    '备注：' + (st.note.trim() || '无')
   ];
   if (st.ab === '是') L.push('提醒：请与 A 端、北分协同，并在 CRM 创建商机。');
   todoGroups().forEach(g => {
@@ -397,6 +408,12 @@ document.addEventListener('input', e => {
   }
   if (e.target.dataset && e.target.dataset.name) { st[e.target.dataset.name + 'Name'] = e.target.value; renderMapProgress(); renderSlip(); save(); }
   if (e.target.dataset && e.target.dataset.f) { st[e.target.dataset.f] = e.target.value.trim(); moneyFeedback(); renderMapProgress(); renderSlip(); save(); }
+  if (e.target.id === 'note') {
+    st.note = e.target.value;
+    const c = $('noteCnt'), n = len(st.note);
+    c.textContent = n + ' / 140'; c.classList.toggle('over', n > 140);
+    renderMapProgress(); renderSlip(); save();
+  }
   if (e.target.id === 'vendor') { st.vendor = e.target.value; renderSlip(); save(); }
 });
 document.addEventListener('change', e => {
@@ -415,7 +432,7 @@ function renderMapProgress() {
     el.classList.toggle('active', !isDone(i) && i === open);
     const lock = i > open;
     el.classList.toggle('locked', lock);
-    el.querySelectorAll('button,input,select').forEach(b => { b.disabled = lock; });
+    el.querySelectorAll('button,input,select,textarea').forEach(b => { b.disabled = lock; });
     el.setAttribute('aria-disabled', lock);
   });
 }
