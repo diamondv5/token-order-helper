@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token 下单小帮手</title>
+<style>
+/* VOICE work tool for the sales team, calm and precise like a product order page
+   IDEA a configure-and-buy page: pick each option in turn, the summary card builds itself
+   PICTURE the sticky order summary card with the contract chain 客户 → CT → 供应商
+   COLOUR light grey ground #f5f5f7, white cards, ink #1d1d1f, one blue #0071e3; black ground at night
+   TYPE system UI face (SF Pro / PingFang SC), 600 headlines with tight tracking
+   LAYOUT frosted top bar with progress; centred hero; options left, summary right; flow map below; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#f5f5f7,#000000);--card:light-dark(#ffffff,#1c1c1e);--ink:light-dark(#1d1d1f,#f5f5f7);--mut:light-dark(#6e6e73,#a1a1a6);--line:light-dark(#d2d2d7,#38383a);--hair:light-dark(#e8e8ed,#2c2c2e);--fill:light-dark(#f5f5f7,#2c2c2e);--seg:light-dark(#e8e8ed,#2c2c2e);--segon:light-dark(#ffffff,#636366);--ac:light-dark(#0071e3,#2997ff);--acbg:light-dark(#e8f1fc,#0a2a4d);--wn:light-dark(#b25000,#ff9f0a);--wnbg:light-dark(#fff4e5,#33230a);--ok:light-dark(#248a3d,#30d158);--bad:light-dark(#d70015,#ff453a);--nav:light-dark(rgba(245,245,247,.8),rgba(0,0,0,.72));--sh:light-dark(0 2px 12px rgba(0,0,0,.06),0 0 0 1px #2c2c2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC","Helvetica Neue","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip;letter-spacing:-.01em}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+.nav{position:sticky;top:0;z-index:10;background:var(--nav);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--hair)}
+.nav .wrap{display:flex;align-items:center;gap:16px;min-height:52px}
+.nav strong{font-size:17px;font-weight:600;white-space:nowrap}
+.bar{flex:1;height:4px;background:var(--seg);border-radius:2px;overflow:hidden;max-width:420px;margin-left:auto}
+.bar i{display:block;height:100%;background:var(--ac);width:0;border-radius:2px;transition:width .4s cubic-bezier(.4,0,.2,1)}
+#progTxt{font-size:14px;font-weight:400;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hero{text-align:center;padding:56px 0 36px}
+h1{font-size:clamp(34px,5.5vw,56px);line-height:1.07;font-weight:600;letter-spacing:-.025em;margin:0 0 12px;text-wrap:balance}
+.hero p{margin:0 auto;color:var(--mut);font-size:clamp(17px,2vw,21px);max-width:36em;text-wrap:balance}
+.btn{font:inherit;font-size:15px;min-height:44px;padding:0 20px;border-radius:980px;border:0;background:var(--seg);color:var(--ink);cursor:pointer;transition:background .2s,opacity .2s}
+.btn:hover:not(:disabled){background:var(--line)}
+.btn.pri{background:var(--ac);color:#fff}
+.btn.pri:hover:not(:disabled){background:color-mix(in srgb,var(--ac) 88%,#000)}
+.btn.ghost{background:none;color:var(--ac);padding:0 8px;min-height:36px}
+.btn.ghost:hover:not(:disabled){background:none;text-decoration:underline}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn:focus-visible,.opt:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--ac) 35%,transparent)}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:28px;padding-bottom:40px;align-items:start}
+.step{background:var(--card);border-radius:20px;padding:24px 26px;margin-bottom:16px;box-shadow:var(--sh);transition:opacity .3s,box-shadow .3s}
+.step.locked{opacity:.4}
+.step.active{box-shadow:0 0 0 2px var(--ac),0 8px 28px color-mix(in srgb,var(--ac) 14%,transparent)}
+.sh{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.n{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:600;background:var(--seg);color:var(--mut);font-variant-numeric:tabular-nums}
+.active .n{background:var(--ac);color:#fff}
+.done .n{background:var(--ok);color:#fff;font-size:0}
+.done .n::after{content:"✓";font-size:15px}
+.sh h2{font-size:21px;margin:0;font-weight:600;letter-spacing:-.02em}
+.sh small{color:var(--mut);font-size:14px;margin-left:auto;white-space:nowrap}
+.opts{display:flex;background:var(--seg);border-radius:12px;padding:3px;gap:2px}
+.opt{flex:1 1 0;font:inherit;font-size:15px;min-height:42px;border-radius:9px;border:0;background:none;color:var(--ink);cursor:pointer;padding:6px 10px;transition:background .2s,box-shadow .2s}
+.opt:hover:not(:disabled):not([aria-pressed=true]){background:color-mix(in srgb,var(--segon) 50%,transparent)}
+.opt[aria-pressed=true]{background:var(--segon);box-shadow:0 1px 4px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);font-weight:600}
+.opt:disabled{cursor:not-allowed}
+.hint{margin:12px 0 0;font-size:15px;color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 14px;min-height:50px;transition:border-color .2s,box-shadow .2s}
+.inp:focus-within{border-color:var(--ac);box-shadow:0 0 0 4px color-mix(in srgb,var(--ac) 22%,transparent)}
+.inp input{font:inherit;font-size:17px;border:0;background:none;color:var(--ink);width:7em;outline:none;box-shadow:none!important}
+.inp span{color:var(--mut)}
+.inp em{font-style:normal;color:var(--mut);margin-right:8px;white-space:nowrap}
+.name{margin-top:12px}
+.name .inp{width:100%}
+.name .inp input{width:100%}
+.sel{font:inherit;font-size:17px;min-height:50px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:0 12px}
+.note{width:100%;font:inherit;font-size:17px;line-height:1.5;min-height:110px;resize:vertical;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:12px 14px}
+.cnt{margin:6px 2px 0;font-size:13px;color:var(--mut);text-align:right;font-variant-numeric:tabular-nums}
+.cnt.over{color:var(--bad)}
+.inp.auto{border-color:color-mix(in srgb,var(--ac) 45%,var(--line))}
+.inp.auto::after{content:"自动";font-size:12px;color:var(--ac);background:var(--acbg);border-radius:6px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.link-hint{margin:8px 0 0;font-size:14px;color:var(--mut)}
+.link-hint b{color:var(--ac);font-weight:500}
+.link-hint.warn2{color:var(--wn)}
+.tot{margin:12px 0 0;font-size:15px;color:var(--mut)}
+.tot b{font-weight:600;color:var(--ink);font-size:17px}
+.err{color:var(--bad);font-size:14px;margin:8px 0 0}
+.warn{margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--wnbg);color:var(--wn);font-size:15px}
+.warn b{font-weight:600}
+aside{position:sticky;top:72px}
+.slip{background:var(--card);border-radius:22px;box-shadow:var(--sh);overflow:hidden}
+.slip header{padding:22px 24px 6px;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.slip h3{margin:0;font-size:24px;font-weight:600;letter-spacing:-.02em}
+.slip header span{font-size:14px;color:var(--mut);white-space:nowrap}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);margin:10px 24px 0;font-size:15px}
+.kv dt,.kv dd{padding:11px 0;border-bottom:1px solid var(--hair);margin:0}
+.kv dt{color:var(--mut);padding-right:16px;white-space:nowrap}
+.kv dd{text-align:right;font-weight:500}
+.kv dd.pre{white-space:pre-wrap;font-weight:400}
+.empty{color:var(--mut);font-weight:400}
+.chain{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;padding:18px 24px}
+.node{border-radius:14px;padding:12px 6px;text-align:center;background:var(--fill)}
+.node.set{background:var(--acbg)}
+.node small{display:block;color:var(--mut);font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.node b{font-weight:600;font-size:15px;display:block}
+.node.set b{color:var(--ac)}
+.link{text-align:center;font-size:12px;color:var(--mut);line-height:1.2}
+.link::after{content:"→";display:block;font-size:15px}
+.todo{padding:6px 24px 8px;border-top:1px solid var(--hair)}
+.todo h4{margin:16px 0 4px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;color:var(--mut)}
+.todo h4 span{font-weight:400;font-variant-numeric:tabular-nums}
+.todo label{display:flex;gap:12px;align-items:center;min-height:40px;font-size:15px;cursor:pointer;border-bottom:1px solid var(--hair)}
+.todo label:last-of-type{border-bottom:0}
+.todo input{appearance:none;-webkit-appearance:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);flex:none;margin:0;display:grid;place-items:center;cursor:pointer;transition:background .2s,border-color .2s}
+.todo input:checked{background:var(--ac);border-color:var(--ac)}
+.todo input:checked::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:translate(0,-1px) rotate(45deg)}
+.todo label.hit{color:var(--wn);font-weight:500}
+.todo input:checked+span{color:var(--mut);text-decoration:line-through}
+.acts{display:flex;gap:10px;padding:16px 24px 8px;flex-wrap:wrap}
+.acts .btn{flex:1 1 100%}
+#copyMsg{padding:0 24px 18px;margin:0;font-size:14px;color:var(--ok);min-height:1.4em;text-align:center}
+.out{background:var(--card);border-radius:24px;box-shadow:0 0 0 2px var(--ac),var(--sh);padding:30px clamp(20px,4vw,40px);margin:0 0 48px}
+.out header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:14px}
+.out h2{margin:0;font-size:clamp(26px,3.5vw,34px);font-weight:600;letter-spacing:-.025em}
+.out header span{color:var(--mut);font-size:14px}
+.otbl{width:100%;border-collapse:collapse;font-size:16px}
+.otbl th,.otbl td{text-align:left;padding:13px 0;border-bottom:1px solid var(--hair);vertical-align:top}
+.otbl th{width:10em;color:var(--mut);font-weight:400;padding-right:16px}
+.otbl td b{font-weight:500}
+.otbl td small{color:var(--mut);margin-left:8px;font-size:14px}
+.scroll{overflow-x:auto}
+.out pre{white-space:pre-wrap;background:var(--fill);border-radius:14px;padding:16px 18px;font-family:inherit;font-size:14px;line-height:1.7;margin:20px 0 0}
+.out .acts{padding:18px 0 0}
+.out .acts .btn{flex:0 0 auto}
+.map{background:var(--card);padding-block:64px 72px}
+.map h2{font-size:clamp(30px,4.5vw,44px);font-weight:600;letter-spacing:-.025em;margin:0 0 8px;text-align:center}
+.map .wrap>p{margin:0 0 44px;color:var(--mut);text-align:center;font-size:19px}
+#map{max-width:900px;margin:0 auto}
+.stn{display:grid;grid-template-columns:20px 11em minmax(0,1fr);gap:0 20px;position:relative;padding-bottom:30px}
+.stn::before{content:"";position:absolute;left:9px;top:12px;bottom:0;width:2px;background:var(--hair)}
+.stn:last-child::before{display:none}
+.dot{width:20px;height:20px;border-radius:50%;background:var(--card);border:5px solid var(--ac);position:relative;z-index:1;margin-top:2px}
+.stn h3{margin:0;font-size:19px;font-weight:600;letter-spacing:-.015em}
+.stn h3 small{display:block;color:var(--mut);font-size:14px;font-weight:400;letter-spacing:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border-radius:980px;padding:6px 14px;font-size:14px;background:var(--fill)}
+.chip.on{background:var(--acbg);color:var(--ac);font-weight:600}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px;margin-top:14px}
+.team{border-radius:16px;padding:14px 16px;font-size:14px;background:var(--fill)}
+.team b{display:block;font-size:15px;font-weight:600;margin-bottom:4px}
+.team div{color:var(--mut)}
+.mode{border-radius:16px;padding:14px 16px;font-size:14px;flex:1 1 16em;background:var(--fill);color:var(--mut);transition:background .3s}
+.mode b{display:block;font-size:15px;font-weight:600;color:var(--ink);margin-bottom:2px}
+.mode.on{background:var(--acbg);box-shadow:inset 0 0 0 1.5px var(--ac)}
+.mode.on b{color:var(--ac)}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:20px 16px 32px;background:var(--card);border-top:1px solid var(--hair)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+@media(max-width:600px){.opt{white-space:nowrap;padding:6px 4px;font-size:15px}.opts.four{display:grid;grid-template-columns:1fr 1fr}.hero{padding:36px 0 24px}.step{padding:20px 18px;border-radius:18px}.opts{flex-wrap:wrap}.stn{grid-template-columns:20px minmax(0,1fr)}.stn>div:last-child{grid-column:2;margin-top:10px}.chain{padding-inline:16px}.kv{margin-inline:18px}.slip header,.acts,.todo{padding-inline:18px}.nav strong{display:none}.bar{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav class="nav"><div class="wrap"><strong>Token 下单小帮手</strong><div class="bar"><i id="barFill"></i></div><b id="progTxt">0 / 11 步</b><button class="btn ghost" id="reset" type="button">重新开始</button></div></nav>
+
+<div class="wrap">
+<section class="hero">
+<h1>Token 下单小帮手</h1>
+<p>按顺序完成 11 步，右侧实时生成本单工单。全部完成后，一键生成中台下单信息。</p>
+</section>
+<main>
+<div id="steps"></div>
+<aside>
+<div class="slip">
+<header><h3>本单工单</h3><span id="slipState">待选择</span></header>
+<dl class="kv" id="kv"></dl>
+<div class="chain" id="chain"></div>
+<div class="todo" id="todo"></div>
+<div class="acts"><button class="btn pri" id="gen" type="button" disabled>生成中台下单结果</button><button class="btn" id="copy" type="button">复制工单摘要</button></div>
+<p id="copyMsg" aria-live="polite"></p>
+</div>
+</aside>
+</main>
+<section class="out" id="out" hidden aria-live="polite"></section>
+</div>
+
+<section class="map"><div class="wrap">
+<h2>下单全流程</h2>
+<p>从商机到达到下单完成，各环节和对接人一览。</p>
+<div id="map"></div>
+</div></section>
+<footer>Token 业务下单流程 · 内部使用</footer>
+
+<script>
+{
+const ENT = ['香港', '新加坡', '当地国别'];
+const STEPS = [
+  {k: 'svc', t: 'Token 服务', sub: '四选一', opts: ['Token Hub', 'Eco Token', 'IAM', 'CA']},
+  {k: 'cust', t: '客户签约主体', sub: '三选一', opts: ENT},
+  {k: 'ct', t: 'CT 签约主体', sub: '三选一', opts: ENT},
+  {k: 'sup', t: '供应商签约主体', sub: '三选一', opts: ENT},
+  {k: 'om', t: 'Token 原厂额度', sub: '必填', money: true},
+  {k: 'disc', t: '与原厂官网价格折扣', sub: '选填', pct: true},
+  {k: 'cm', t: '客户月消费金额', sub: '必填', money: true},
+  {k: 'sp', t: '供应商支付金额', sub: '必填', money: true},
+  {k: 'pay', t: '付费方式', sub: '二选一', opts: ['保底', 'PAYG']},
+  {k: 'ab', t: '是否为 AB 协同', sub: '二选一', opts: ['是', '否']},
+  {k: 'note', t: '备注', sub: '选填，140 字以内', note: true}
+];
+const SVC_HINT = {
+  'Token Hub': '聚合平台：客户需要全部模型时选择。',
+  'IAM': 'CA 产品：客户需要单一模型时选择，需要选定具体的模型厂商。',
+  'Eco Token': ''
+};
+const TODO = [
+  {g: '拉齐人员', items: ['AB 端', '省市公司接口人', '销售助理', 'SE', 'Pricing', 'PM']},
+  {g: '收集信息', items: ['购买模型', '月承诺量', '交付模式', '前后向价格']},
+  {g: '准备材料', items: ['客户信息收集', '供应商信息收集', 'CTAPHK 下单必要性邮件', '三家比价材料', '六必有']},
+  {g: '系统下单', items: ['客户注册', '供应商注册', 'CRM', 'iSales', 'BSS']}
+];
+const AB_TODO = ['与 A 端、北分协同', '在 CRM 创建商机'];
+const TEAMS = [
+  {n: '泰国支撑', p: ['Kroos 刘']},
+  {n: '亚太支撑', p: ['SA：蔡佩银', 'SE：孙利军', 'Pricing：刘楠、董京达、崔玥', 'PM：吴宏兴（负责前后向对账）']},
+  {n: '亚太 Token 小组', p: ['组长：王辰光', '副组长：张擘超', '专家：Camino']},
+  {n: '总部 Token 产品团队', p: ['负责人：Nemo 总', '支撑专家：Dylan、陈思仁、Daniel 梁']}
+];
+const N = STEPS.length;
+const hasV = () => st.svc === 'IAM' || st.svc === 'CA';
+const len = v => [...v].length;
+const CUR = ['USD', 'HKD', 'SGD', 'THB', 'CNY'];
+const amtOk = v => /^\d+(\.\d+)?$/.test(v) && +v > 0;
+const monOk = v => /^\d+$/.test(v) && +v >= 1;
+const num = v => Number(v).toLocaleString('en-US', {maximumFractionDigits: 2});
+const money = k => amtOk(st[k + 'Amt']) && monOk(st[k + 'Mon']) ? `${num(st[k + 'Amt'])} ${st[k + 'Cur']}/月 × ${st[k + 'Mon']} 个月，合计 ${num(st[k + 'Amt'] * st[k + 'Mon'])} ${st[k + 'Cur']}` : '';
+const ENTK = {cust: '客户', ct: 'CT', sup: '供应商'};
+const KEY = 'token-order-helper-v1';
+const blank = () => ({svc: '', cust: '', ct: '', sup: '', saleDisc: '', costDisc: '', d5: false, ab: '', vendor: '', note: '', custName: '', ctName: '', supName: '', omAmt: '', omCur: 'USD', omMon: '', cmAmt: '', cmCur: 'USD', cmMon: '', spAmt: '', spCur: 'USD', spMon: '', pay: '', checks: {}, gen: false, auto: {}, tch: {}});
+let st = blank();
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = Object.assign(blank(), s); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const $ = id => document.getElementById(id);
+
+const discOk = v => v === '' || (/^\d+(\.\d+)?$/.test(v) && +v >= 0 && +v <= 100);
+const isDone = i => {
+  const s = STEPS[i];
+  if (s.pct) return discOk(st.saleDisc) && discOk(st.costDisc) && (st.d5 || (st.saleDisc !== '' && st.costDisc !== ''));
+  if (s.note) return isDone(i - 1) && len(st.note) <= 140;
+  if (s.money) return amtOk(st[s.k + 'Amt']) && monOk(st[s.k + 'Mon']);
+  if (ENTK[s.k]) return !!st[s.k] && !!st[s.k + 'Name'].trim();
+  return !!st[s.k];
+};
+const doneCount = () => STEPS.filter((_, i) => isDone(i)).length;
+const GRP = [4, 7];
+const isLocked = (i, open) => i > open && !(i <= GRP[1] && open >= GRP[0]);
+const firstOpen = () => { for (let i = 0; i < STEPS.length; i++) if (!isDone(i)) return i; return STEPS.length; };
+
+function renderSteps() {
+  const open = firstOpen();
+  $('steps').innerHTML = STEPS.map((s, i) => {
+    const locked = isLocked(i, open), cls = isDone(i) ? 'done' : (i === open ? 'active' : (locked ? 'locked' : ''));
+    let body = '';
+    if (s.pct) {
+      const dis = locked ? 'disabled' : '';
+      body = `<div class="row"><label class="inp" for="saleDisc"><em>销售折扣</em><input id="saleDisc" data-d="saleDisc" inputmode="decimal" placeholder="例如 93" value="${esc(st.saleDisc)}" style="width:5em" ${dis}><span>%</span></label>
+        <label class="inp" for="costDisc"><em>成本折扣</em><input id="costDisc" data-d="costDisc" inputmode="decimal" placeholder="例如 85" value="${esc(st.costDisc)}" style="width:5em" ${dis}><span>%</span></label>
+        <button class="btn pri" type="button" id="d5next" ${dis}>${st.saleDisc || st.costDisc ? '确认' : '暂不填写'}</button></div>
+        <p class="err" id="discErr" ${discOk(st.saleDisc) && discOk(st.costDisc) ? 'hidden' : ''}>请输入 0 到 100 之间的数字</p>
+        <p class="hint">原厂额度 × 销售折扣 = 客户月消费金额；原厂额度 × 成本折扣 = 供应商支付金额。第 5 到 8 步可以按任意顺序填写，填好其中两项，第三项会自动算出。</p>`;
+    } else if (s.note) {
+      body = `<textarea class="note" id="note" maxlength="140" placeholder="说明本单的特殊情况，例如客户特殊要求、付款安排、需要中台注意的事项" ${locked ? 'disabled' : ''}>${esc(st.note)}</textarea><p class="cnt" id="noteCnt">${len(st.note)} / 140</p>`;
+    } else if (s.money) {
+      const k = s.k, dis = locked ? 'disabled' : '';
+      body = `<div class="row"><label class="inp" for="${k}Amt"><em>每月</em><input id="${k}Amt" data-f="${k}Amt" inputmode="decimal" placeholder="例如 20000" value="${esc(st[k + 'Amt'])}" ${dis}></label>
+        <select class="sel" id="${k}Cur" data-f="${k}Cur" aria-label="币种" ${dis}>${CUR.map(c => `<option ${st[k + 'Cur'] === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <label class="inp" for="${k}Mon"><input id="${k}Mon" data-f="${k}Mon" inputmode="numeric" placeholder="月份数" value="${esc(st[k + 'Mon'])}" style="width:5em" ${dis}><span>个月</span></label></div>
+        <p class="err" id="${k}Err" hidden></p><p class="tot" id="${k}Tot"></p><p class="link-hint" id="${k}Link"></p>`;
+    } else {
+      body = `<div class="opts${s.opts.length > 3 ? ' four' : ''}">${s.opts.map(o => `<button class="opt" type="button" data-k="${s.k}" data-v="${esc(o)}" aria-pressed="${st[s.k] === o}" ${locked ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`;
+      if (s.k === 'svc' && st.svc) {
+        const h = SVC_HINT[st.svc];
+        if (h) body += `<p class="hint">${h}</p>`;
+        if (hasV()) body += `<div class="row" style="margin-top:10px"><label class="inp" for="vendor"><input id="vendor" placeholder="模型厂商（选填）" value="${esc(st.vendor)}" style="width:12em"></label></div>`;
+      }
+      if (ENTK[s.k]) body += `<div class="name"><label class="inp" for="${s.k}Name"><input id="${s.k}Name" data-name="${s.k}" placeholder="${ENTK[s.k]}签约主体名称（必填）" value="${esc(st[s.k + 'Name'])}" ${locked ? 'disabled' : ''} autocomplete="off"></label></div>`;
+      if (s.k === 'ab' && st.ab === '是') body += `<div class="warn" role="status"><b>提醒：</b>本单为 AB 协同，请与 A 端、北分协同，并在 CRM 创建商机。</div>`;
+    }
+    return `<section class="step ${cls}" aria-disabled="${locked}"><div class="sh"><span class="n">${i + 1}</span><h2>${s.t}</h2><small>${s.sub}</small></div>${body}</section>`;
+  }).join('');
+}
+
+const TRI = [{k: 'cm', d: 'saleDisc', a: 'cmAmt', n: '销售折扣', an: '客户月消费金额'}, {k: 'sp', d: 'costDisc', a: 'spAmt', n: '成本折扣', an: '供应商支付金额'}];
+const LINKF = ['omAmt', 'saleDisc', 'costDisc', 'cmAmt', 'spAmt'];
+const r2 = x => String(Math.round(x * 100) / 100);
+function setVal(id, v) {
+  st[id] = v;
+  const el = $(id);
+  if (el && document.activeElement !== el) el.value = v;
+}
+const fval = f => {
+  const v = st[f];
+  if (f.endsWith('Disc')) return v !== '' && discOk(v) && +v > 0 ? +v : null;
+  return amtOk(v) ? +v : null;
+};
+const sameCur = t => st[t.k + 'Cur'] === st.omCur;
+function derive(t, target) {
+  const om = fval('omAmt'), d = fval(t.d), a = fval(t.a);
+  if (target === t.a && om != null && d != null) return r2(om * d / 100);
+  if (target === t.d && om != null && a != null) { const p = a / om * 100; return p <= 100 ? r2(p) : null; }
+  if (target === 'omAmt' && d != null && a != null) return r2(a / d * 100);
+  return null;
+}
+function apply(x, fromT) {
+  TRI.forEach(t => {
+    if (t === fromT) return;
+    const T = ['omAmt', t.d, t.a];
+    if (!T.includes(x) || !sameCur(t)) return;
+    const rank = f => (st.auto[f] || st[f] === '') ? 0 : 1;
+    const others = T.filter(f => f !== x).sort((p, q) => rank(p) - rank(q) || (st.tch[q] || 0) - (st.tch[p] || 0));
+    for (const target of others) {
+      const v = derive(t, target);
+      if (v == null) continue;
+      setVal(target, v); st.auto[target] = true; st.tch[target] = 0;
+      if (target === 'omAmt') apply('omAmt', t);
+      break;
+    }
+  });
+  const err = $('discErr'); if (err) err.hidden = discOk(st.saleDisc) && discOk(st.costDisc);
+  const b = $('d5next'); if (b) b.textContent = st.saleDisc || st.costDisc ? '确认' : '暂不填写';
+}
+function onEdit(x) {
+  st.tch[x] = Date.now(); delete st.auto[x];
+  if (st[x] !== '') apply(x, null);
+}
+function onMoney(f, prev) {
+  const k = f.slice(0, 2), part = f.slice(2);
+  if (part === 'Amt') { onEdit(f); return; }
+  ['om', 'cm', 'sp'].forEach(x => { if (x !== k && (st[x + part] === '' || st[x + part] === prev)) setVal(x + part, st[f]); });
+}
+function linkHints() {
+  LINKF.forEach(f => { const el = $(f); if (el) el.closest('.inp').classList.toggle('auto', !!st.auto[f] && st[f] !== ''); });
+  const om = $('omLink');
+  if (om) om.textContent = st.auto.omAmt && st.omAmt ? '由折扣和金额反算得出，可以直接修改。' : '原厂额度、折扣、金额三项中任填两项，第三项会自动算出。';
+  TRI.forEach(t => {
+    const el = $(t.k + 'Link'); if (!el) return;
+    el.classList.remove('warn2');
+    if (!sameCur(t)) { el.classList.add('warn2'); el.textContent = '币种与原厂额度不同，不做联动计算。'; return; }
+    const o = fval('omAmt'), d = fval(t.d), a = fval(t.a);
+    if (o != null && a != null && a > o) { el.classList.add('warn2'); el.textContent = `金额高于原厂额度（相当于 ${r2(a / o * 100)}%），请核对。`; return; }
+    if (o != null && d != null && a != null) { el.innerHTML = `原厂额度 ${esc(num(o))} × ${t.n} <b>${esc(st[t.d])}%</b> = ${esc(num(a))}`; return; }
+    el.textContent = `原厂额度、${t.n}、${t.an}任填两项，第三项会自动算出。`;
+  });
+}
+function moneyFeedback() {
+  linkHints();
+  ['om', 'cm', 'sp'].forEach(k => {
+    const e = $(k + 'Err'), t = $(k + 'Tot');
+    if (!e) return;
+    const a = st[k + 'Amt'].trim(), m = st[k + 'Mon'].trim();
+    const msg = a && !amtOk(a) ? '额度请填大于 0 的数字' : (m && !monOk(m) ? '月份数请填 1 以上的整数' : '');
+    e.textContent = msg; e.hidden = !msg;
+    t.innerHTML = money(k) ? '合计 <b>' + esc(num(a * m) + ' ' + st[k + 'Cur']) + '</b>' : '';
+  });
+}
+function todoGroups() {
+  const g = TODO.map(x => ({g: x.g, items: x.items.map(t => ({t}))}));
+  if (st.ab === '是') g.splice(1, 0, {g: 'AB 协同', items: AB_TODO.map(t => ({t, hit: true}))});
+  return g;
+}
+
+function marginTxt() {
+  if (!money('cm') || !money('sp')) return '';
+  if (st.cmCur !== st.spCur) return '币种不同，无法计算';
+  const c = st.cmAmt * st.cmMon, p = st.spAmt * st.spMon;
+  return ((c - p) / c * 100).toFixed(2) + '%';
+}
+function gap() {
+  if (!money('cm') || !money('sp')) return '';
+  const m = marginTxt();
+  if (st.cmCur !== st.spCur) return `<dt>毛利率</dt><dd>${esc(m)}</dd>`;
+  const d = st.cmAmt * st.cmMon - st.spAmt * st.spMon;
+  return `<dt>前后向差额</dt><dd>${esc(num(d) + ' ' + st.cmCur)}</dd><dt>毛利率</dt><dd style="color:${d < 0 ? '#d0302f' : 'var(--ac)'}">${esc(m)}</dd>`;
+}
+function renderSlip() {
+  const n = doneCount();
+  $('barFill').style.width = (n / STEPS.length * 100) + '%';
+  $('progTxt').textContent = n + ' / ' + N + ' 步';
+  $('slipState').textContent = n === N ? '已选完，可下单' : (n ? '进行中' : '待选择');
+  const v = (x, alt) => x ? esc(x) : `<span class="empty">${alt || '未选择'}</span>`;
+  const svc = st.svc ? esc(st.svc) + (hasV() && st.vendor ? `（${esc(st.vendor)}）` : '') : '<span class="empty">未选择</span>';
+  const disc = k => st[k] && discOk(st[k]) ? esc(st[k]) + '%' : `<span class="empty">${st.d5 ? '未填写' : '未选择'}</span>`;
+  $('kv').innerHTML = `<dt>Token 服务</dt><dd>${svc}</dd><dt>原厂额度</dt><dd>${v(money('om'), '未填写')}</dd><dt>销售折扣</dt><dd>${disc('saleDisc')}</dd><dt>成本折扣</dt><dd>${disc('costDisc')}</dd><dt>客户月消费</dt><dd>${v(money('cm'), '未填写')}</dd><dt>供应商支付</dt><dd>${v(money('sp'), '未填写')}</dd>${gap()}<dt>付费方式</dt><dd>${v(st.pay)}</dd><dt>AB 协同</dt><dd>${v(st.ab)}</dd><dt>备注</dt><dd class="pre">${v(st.note.trim(), '无')}</dd>`;
+  const node = (lbl, k) => `<div class="node ${st[k] ? 'set' : ''}"><small>${lbl}</small><b>${st[k] ? esc(st[k]) : '—'}</b><small>${esc(st[k + 'Name'].trim()) || '未填名称'}</small></div>`;
+  $('chain').innerHTML = node('客户', 'cust') + '<div class="link">前向</div>' + node('CT', 'ct') + '<div class="link">后向</div>' + node('供应商', 'sup');
+  $('gen').disabled = n < N;
+  $('gen').textContent = n < N ? `生成中台下单结果（还差 ${N - n} 步）` : '生成中台下单结果';
+  renderOut();
+  $('todo').innerHTML = todoGroups().map(g => {
+    const c = g.items.filter(it => st.checks[g.g + '|' + it.t]).length;
+    return `<h4>${g.g}<span>${c}/${g.items.length}</span></h4>` + g.items.map(it => {
+      const id = g.g + '|' + it.t;
+      return `<label class="${it.hit ? 'hit' : ''}"><input type="checkbox" data-c="${esc(id)}" ${st.checks[id] ? 'checked' : ''}><span>${esc(it.t)}</span></label>`;
+    }).join('');
+  }).join('');
+}
+
+function renderMap() {
+  const on = m => (m === 'hub' && st.svc === 'Token Hub') || (m === 'iam' && st.svc === 'IAM') ? 'on' : '';
+  const chips = (arr, hit) => `<div class="chips">${arr.map(x => `<span class="chip ${hit && hit.includes(x) ? 'on' : ''}">${esc(x)}</span>`).join('')}</div>`;
+  const stn = (t, sub, body) => `<div class="stn"><span class="dot"></span><h3>${t}<small>${sub}</small></h3><div>${body}</div></div>`;
+  $('map').innerHTML =
+    stn('Token 业务商机到达', '起点', '') +
+    stn('拉齐人员', '明确各方分工', chips(TODO[0].items) + `<div class="teams">${TEAMS.map(t => `<div class="team"><b>${t.n}</b>${t.p.map(p => `<div>${esc(p)}</div>`).join('')}</div>`).join('')}</div>`) +
+    stn('收集信息', '锁定商务要素', chips(TODO[1].items)) +
+    stn('选择转售模式', '按模型需求分流', `<div class="row" style="align-items:stretch">
+      <div class="mode ${on('hub')}"><b>需要全部模型 → 聚合平台</b>Token Hub（Onnet）、xftoken（Offnet）</div>
+      <div class="mode ${on('iam')}"><b>需要单一模型 → IAM</b>CA 产品，走 IAM，选择具体的模型厂商</div></div>`) +
+    stn('准备材料', '合规与审批依据', chips(TODO[2].items)) +
+    stn('系统下单', '注册与订单流转', chips(['客户注册', '供应商注册', 'CRM', 'iSales', 'BSS'])) +
+    stn('下单完成', '终点', '');
+}
+
+const svcTxt = () => st.svc + (hasV() && st.vendor.trim() ? '（模型厂商：' + st.vendor.trim() + '）' : '');
+const discTxt = k => st[k] ? st[k] + '%' : '未填写';
+const stamp = () => { const d = new Date(), p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+function outRows() {
+  const r = [
+    ['Token 服务', svcTxt(), ''],
+    ['客户签约主体', st.cust + '｜' + st.custName.trim(), ''],
+    ['CT 签约主体', st.ct + '｜' + st.ctName.trim(), ''],
+    ['供应商签约主体', st.sup + '｜' + st.supName.trim(), ''],
+    ['Token 原厂额度', money('om'), ''],
+    ['销售折扣（对原厂官网价）', discTxt('saleDisc'), ''],
+    ['成本折扣（对原厂官网价）', discTxt('costDisc'), ''],
+    ['客户月消费金额', money('cm'), ''],
+    ['供应商支付金额', money('sp'), ''],
+    ['毛利率', marginTxt(), '按合计计算：(客户 − 供应商) ÷ 客户'],
+    ['付费方式', st.pay, ''],
+    ['是否 AB 协同', st.ab, st.ab === '是' ? '需与 A 端、北分协同，并在 CRM 创建商机' : ''],
+    ['备注', st.note.trim() || '无', '']
+  ];
+  return r;
+}
+function outText() {
+  const L = ['【Token 业务中台下单信息】', '生成时间：' + (st.genAt || stamp())];
+  outRows().forEach(([k, v, n]) => L.push(k + '：' + v + (n ? '（' + n + '）' : '')));
+  return L.join('\n');
+}
+function renderOut() {
+  const box = $('out');
+  if (!st.gen || doneCount() < N) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `<header><h2>中台下单信息</h2><span>生成时间 ${esc(st.genAt)}</span></header>
+    <div class="scroll"><table class="otbl"><tbody>${outRows().map(([k, v, n]) => `<tr><th>${k}</th><td><b>${esc(v)}</b>${n ? `<small>${esc(n)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <pre id="outTxt">${esc(outText())}</pre>
+    <div class="acts row"><button class="btn pri" id="copyOut" type="button">复制下单信息</button><span id="outMsg" style="color:var(--ok);font-size:14px"></span></div>`;
+}
+function render() { renderSteps(); moneyFeedback(); renderSlip(); renderMap(); save(); }
+
+const ent = k => st[k] ? st[k] + (st[k + 'Name'].trim() ? '｜' + st[k + 'Name'].trim() : '｜未填名称') : '未选择';
+function summary() {
+  const L = [
+    '【Token 下单工单】',
+    'Token 服务：' + (st.svc || '未选择') + (hasV() && st.vendor ? '（' + st.vendor + '）' : ''),
+    '客户签约主体：' + ent('cust'),
+    'CT 签约主体：' + ent('ct'),
+    '供应商签约主体：' + ent('sup'),
+    'Token 原厂额度：' + (money('om') || '未填写'),
+    '销售折扣：' + (st.saleDisc && discOk(st.saleDisc) ? st.saleDisc + '%' : '未填写'),
+    '成本折扣：' + (st.costDisc && discOk(st.costDisc) ? st.costDisc + '%' : '未填写'),
+    '客户月消费金额：' + (money('cm') || '未填写'),
+    '供应商支付金额：' + (money('sp') || '未填写'),
+    '毛利率：' + (marginTxt() || '未计算'),
+    '付费方式：' + (st.pay || '未选择'),
+    'AB 协同：' + (st.ab || '未选择'),
+    '备注：' + (st.note.trim() || '无')
+  ];
+  if (st.ab === '是') L.push('提醒：请与 A 端、北分协同，并在 CRM 创建商机。');
+  todoGroups().forEach(g => {
+    const left = g.items.filter(it => !st.checks[g.g + '|' + it.t]).map(it => it.t);
+    L.push(g.g + '：' + (left.length ? '待完成 ' + left.join('、') : '已完成'));
+  });
+  return L.join('\n');
+}
+
+document.addEventListener('click', e => {
+  const o = e.target.closest('.opt');
+  if (o && !o.disabled) { st[o.dataset.k] = o.dataset.v; if (o.dataset.k === 'svc' && o.dataset.v !== 'IAM' && o.dataset.v !== 'CA') st.vendor = ''; render(); return; }
+  if (e.target.id === 'd5next') {
+    if (!discOk(st.saleDisc) || !discOk(st.costDisc)) { $('discErr').hidden = false; return; }
+    st.d5 = true; render(); return;
+  }
+  if (e.target.id === 'reset') { st = blank(); $('copyMsg').textContent = ''; render(); window.scrollTo({top: 0}); return; }
+  if (e.target.id === 'gen' && doneCount() === N) { st.gen = true; st.genAt = stamp(); renderSlip(); save(); $('out').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'}); return; }
+  if (e.target.id === 'copyOut') {
+    navigator.clipboard.writeText(outText()).then(() => { $('outMsg').textContent = '已复制，可以发给中台。'; })
+      .catch(() => { $('outMsg').textContent = '浏览器不允许自动复制，请手动选择上方文字复制。'; });
+    return;
+  }
+  if (e.target.id === 'copy') {
+    const txt = summary();
+    navigator.clipboard.writeText(txt).then(() => { $('copyMsg').textContent = '已复制，可以直接粘贴到群里或邮件。'; })
+      .catch(() => { $('copyMsg').textContent = '浏览器不允许自动复制，请手动选择上方内容复制。'; });
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset && e.target.dataset.d) {
+    st[e.target.dataset.d] = e.target.value.trim(); st.d5 = false;
+    onEdit(e.target.dataset.d); moneyFeedback();
+    $('discErr').hidden = discOk(st.saleDisc) && discOk(st.costDisc);
+    $('d5next').textContent = st.saleDisc || st.costDisc ? '确认' : '暂不填写';
+    renderSlip(); renderMapProgress(); save();
+  }
+  if (e.target.dataset && e.target.dataset.name) { st[e.target.dataset.name + 'Name'] = e.target.value; renderMapProgress(); renderSlip(); save(); }
+  if (e.target.dataset && e.target.dataset.f) { const f = e.target.dataset.f, prev = st[f]; st[f] = e.target.value.trim(); onMoney(f, prev); moneyFeedback(); renderMapProgress(); renderSlip(); save(); }
+  if (e.target.id === 'note') {
+    st.note = e.target.value;
+    const c = $('noteCnt'), n = len(st.note);
+    c.textContent = n + ' / 140'; c.classList.toggle('over', n > 140);
+    renderMapProgress(); renderSlip(); save();
+  }
+  if (e.target.id === 'vendor') { st.vendor = e.target.value; renderSlip(); save(); }
+});
+document.addEventListener('change', e => {
+  const c = e.target.dataset && e.target.dataset.c;
+  if (e.target.dataset && e.target.dataset.f) { const f = e.target.dataset.f, prev = st[f]; st[f] = e.target.value.trim(); if (prev !== st[f]) onMoney(f, prev); moneyFeedback(); renderMapProgress(); renderSlip(); save(); }
+  if (c) { st.checks[c] = e.target.checked; renderSlip(); save(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.dataset && e.target.dataset.d && e.key === 'Enter') $('d5next').click();
+});
+function renderMapProgress() {
+  const steps = document.querySelectorAll('.step');
+  const open = firstOpen();
+  steps.forEach((el, i) => {
+    el.classList.toggle('done', isDone(i));
+    el.classList.toggle('active', !isDone(i) && i === open);
+    const lock = isLocked(i, open);
+    el.classList.toggle('locked', lock);
+    el.querySelectorAll('button,input,select,textarea').forEach(b => { b.disabled = lock; });
+    el.setAttribute('aria-disabled', lock);
+  });
+}
+render();
+}
+</script>
+</body>
+</html>
